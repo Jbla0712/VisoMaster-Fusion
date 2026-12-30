@@ -1643,7 +1643,7 @@ def _serialize_job_data(
     # Serialize Target Media (excluding webcams)
     target_medias_data = []
     for media_id, target_media in main_window.target_videos.items():
-        if target_media.is_webcam:
+        if target_media.is_webcam or getattr(target_media, "is_window_capture", False):
             continue
         tm_entry = {"media_id": media_id, "media_path": target_media.media_path}
         folder_key = getattr(target_media, "folder_key", None)

@@ -1059,6 +1059,19 @@ SETTINGS_LAYOUT_DATA: Any = {
             "default": "30",
             "help": "Set the maximum frames per second (FPS) for webcam input.",
         },
+        "WindowCaptureModeSelection": {
+            "level": 2,
+            "label": "Window Capture Mode",
+            "options": ["Auto", "Fast", "Window"],
+            "default": "Auto",
+            "help": (
+                "How Window Capture grabs frames. Auto: fast screen capture "
+                "while the window is unobstructed, true window capture when "
+                "covered. Fast: always capture the screen region (fastest, may "
+                "include overlapping windows). Window: always capture the "
+                "window content independently of what is on top (PrintWindow)."
+            ),
+        },
         "SendVirtCamFramesEnableToggle": {
             "level": 1,
             "label": "Send Frames to Virtual Camera",

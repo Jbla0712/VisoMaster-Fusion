@@ -1009,6 +1009,7 @@ def load_saved_workspace(
                 if (
                     media_data.get("is_webcam")
                     or media_data.get("file_type") == "webcam"
+                    or media_data.get("file_type") == "window_capture"
                 ):
                     continue
                 target_medias_files_list.append(media_data["media_path"])
@@ -1653,6 +1654,14 @@ def load_saved_workspace(
                 main_window.targetVideosFilterWebcamsCheckBox,
                 window_state.get("filterWebcamsCheckBox", False),
             )
+            _wc_checkbox = getattr(
+                main_window, "targetVideosFilterWindowCapturesCheckBox", None
+            )
+            if _wc_checkbox is not None:
+                restore_checkbox_without_emitting_signals(
+                    _wc_checkbox,
+                    window_state.get("filterWindowCapturesCheckBox", False),
+                )
             restore_checkbox_without_emitting_signals(
                 main_window.targetVideosFilterMenuButton,
                 window_state.get("targetVideosFilterMenuExpanded", False),
@@ -1864,6 +1873,7 @@ def load_saved_workspace(
             main_window.apply_parameter_section_states(parameter_section_states)
             filter_actions.filter_target_videos(main_window)
             list_view_actions.load_target_webcams(main_window)
+            list_view_actions.load_target_window_captures(main_window)
 
             if needs_post_restore_frame_clamp:
                 QtCore.QTimer.singleShot(
@@ -2040,6 +2050,13 @@ def save_current_workspace(
         "filterImagesCheckBox": main_window.targetVideosFilterImagesCheckBox.isChecked(),
         "filterVideosCheckBox": main_window.targetVideosFilterVideosCheckBox.isChecked(),
         "filterWebcamsCheckBox": main_window.targetVideosFilterWebcamsCheckBox.isChecked(),
+        "filterWindowCapturesCheckBox": bool(
+            getattr(
+                main_window, "targetVideosFilterWindowCapturesCheckBox", None
+            ).isChecked()
+            if getattr(main_window, "targetVideosFilterWindowCapturesCheckBox", None)
+            else False
+        ),
         "targetVideosFilterMenuExpanded": (
             main_window.targetVideosFilterMenuButton.isChecked()
         ),
@@ -2116,6 +2133,8 @@ def save_current_workspace(
             "is_webcam": target_media.is_webcam,
             "webcam_index": target_media.webcam_index,
             "webcam_backend": target_media.webcam_backend,
+            "is_window_capture": getattr(target_media, "is_window_capture", False),
+            "window_hwnd": getattr(target_media, "window_hwnd", 0),
         }
         folder_key = _safe_card_folder_key(target_media)
         if folder_key is not None:

@@ -855,6 +855,8 @@ def extract_frame_as_image(
     *,
     source_stat=None,
     timing=None,
+    window_hwnd=0,
+    frame=None,
 ):
     """
     Extracts a frame from a media file and converts it to a QImage for thumbnails.
@@ -887,6 +889,10 @@ def extract_frame_as_image(
 
     if timing is not None:
         timing["cache_hit"] = False
+
+    # Window captures / pre-fetched frames: no file on disk, no thumbnail cache.
+    if frame is not None:
+        return convert_frame_to_image(frame)
 
     # For images and videos, first check for a cached thumbnail.
     if file_type in ["image", "video"]:

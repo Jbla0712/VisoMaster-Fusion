@@ -42,9 +42,13 @@ def filter_target_videos(main_window: "MainWindow", *args):
         img_cb = getattr(main_window, "targetVideosFilterImagesCheckBox", None)
         vid_cb = getattr(main_window, "targetVideosFilterVideosCheckBox", None)
         cam_cb = getattr(main_window, "targetVideosFilterWebcamsCheckBox", None)
+        win_cb = getattr(main_window, "targetVideosFilterWindowCapturesCheckBox", None)
         show_images = bool(img_cb.isChecked()) if img_cb is not None else True
         show_videos = bool(vid_cb.isChecked()) if vid_cb is not None else True
         show_webcams = bool(cam_cb.isChecked()) if cam_cb is not None else False
+        show_window_captures = (
+            bool(win_cb.isChecked()) if win_cb is not None else False
+        )
 
         width_slider = getattr(main_window, "targetVideosWidthSlider", None)
         height_slider = getattr(main_window, "targetVideosHeightSlider", None)
@@ -61,6 +65,7 @@ def filter_target_videos(main_window: "MainWindow", *args):
             show_images=show_images,
             show_videos=show_videos,
             show_webcams=show_webcams,
+            show_window_captures=show_window_captures,
             min_width=min_width,
             min_height=min_height,
         )
@@ -83,6 +88,9 @@ def filter_target_videos(main_window: "MainWindow", *args):
         include_file_types.append("video")
     if main_window.targetVideosFilterWebcamsCheckBox.isChecked():
         include_file_types.append("webcam")
+    win_cb = getattr(main_window, "targetVideosFilterWindowCapturesCheckBox", None)
+    if win_cb is not None and win_cb.isChecked():
+        include_file_types.append("window_capture")
 
     width_slider = getattr(main_window, "targetVideosWidthSlider", None)
     height_slider = getattr(main_window, "targetVideosHeightSlider", None)

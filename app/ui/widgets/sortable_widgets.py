@@ -32,6 +32,7 @@ class MediaType(enum.StrEnum):
     IMAGE = "image"
     VIDEO = "video"
     WEBCAM = "webcam"
+    WINDOW_CAPTURE = "window_capture"
     EMBEDDING = "embedding"
     AUDIO = "audio"
     UNKNOWN = "unknown"
@@ -215,13 +216,17 @@ class FilterCriteria:
         show_images: Optional[bool] = None,
         show_videos: Optional[bool] = None,
         show_webcams: Optional[bool] = None,
+        show_window_captures: Optional[bool] = None,
         min_width: int = 0,
         min_height: int = 0,
     ) -> None:
         object.__setattr__(self, "search_text", str(search_text or "").strip())
         if allowed_file_types is not None:
             resolved_types: Optional[frozenset[str]] = frozenset(allowed_file_types)
-        elif any(v is not None for v in (show_images, show_videos, show_webcams)):
+        elif any(
+            v is not None
+            for v in (show_images, show_videos, show_webcams, show_window_captures)
+        ):
             types_list: list[str] = []
             if show_images is not False:
                 types_list.append(MediaType.IMAGE.value)
@@ -229,6 +234,8 @@ class FilterCriteria:
                 types_list.append(MediaType.VIDEO.value)
             if show_webcams:
                 types_list.append(MediaType.WEBCAM.value)
+            if show_window_captures:
+                types_list.append(MediaType.WINDOW_CAPTURE.value)
             resolved_types = frozenset(types_list)
         else:
             resolved_types = None
@@ -484,10 +491,10 @@ class SortableListWidgetItem(QtWidgets.QListWidgetItem):
             if not any(needle in part for part in parts if part):
                 return False
 
-        # 3. Minimum Image Dimension filter (webcams without dimensions bypass resolution check)
+        # 3. Minimum Image Dimension filter (webcams/window captures without dimensions bypass resolution check)
         if (
             criteria.min_dimension is not None
-            and self.fileType() != MediaType.WEBCAM.value
+            and self.fileType() not in (MediaType.WEBCAM.value, MediaType.WINDOW_CAPTURE.value)
         ):
             imgdim = self.imageDimension()
             if imgdim is not None and not imgdim.contains(criteria.min_dimension):

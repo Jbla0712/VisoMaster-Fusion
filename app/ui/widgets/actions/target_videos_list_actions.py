@@ -16,9 +16,24 @@ if TYPE_CHECKING:
     from app.ui.main_ui import MainWindow
 
 
+def _is_live(btn) -> bool:
+    """True for live-source cards (webcam or window capture).
+
+    Uses ``is True`` so attribute-probing mocks without the attribute
+    (truthy auto-attributes) are not mistaken for live sources.
+    """
+    return (
+        getattr(btn, "is_webcam", False) is True
+        or getattr(btn, "is_window_capture", False) is True
+    )
+
+
+
+
+
 def _item_has_real_file(item: sortable_widgets.SortableListWidgetItem) -> bool:
     btn = item.cardButton()
-    if btn is None or getattr(btn, "is_webcam", False):
+    if btn is None or getattr(btn, "is_webcam", False) or getattr(btn, "is_window_capture", False):
         return False
     media_path = getattr(btn, "media_path", None)
     return bool(media_path and os.path.exists(media_path))
@@ -340,7 +355,7 @@ def _remove_target_items(
                     pass
                 btn.media_capture = False
             if (
-                not getattr(btn, "is_webcam", False)
+                not _is_live(btn)
                 and btn.media_path
                 and os.path.exists(btn.media_path)
             ):
@@ -559,7 +574,7 @@ def show_target_context_menu(
             media_path = getattr(btn, "media_path", None) if btn is not None else None
             if (
                 btn is not None
-                and not getattr(btn, "is_webcam", False)
+                and not _is_live(btn)
                 and media_path
                 and os.path.exists(media_path)
             ):
@@ -578,7 +593,7 @@ def show_target_context_menu(
     menu.addAction(clear_action)
 
     has_any_files = any(
-        not getattr(b, "is_webcam", False)
+        not _is_live(b)
         and bool(getattr(b, "media_path", None))
         and os.path.exists(str(b.media_path))
         for b in (main_window.target_videos or {}).values()

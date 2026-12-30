@@ -27,7 +27,7 @@ def clear_target_faces(main_window: "MainWindow", refresh_frame=True):
 
     # --- WEBCAM GUARD ---
     if main_window.video_processor.processing:
-        if main_window.video_processor.file_type == "webcam":
+        if main_window.video_processor.file_type in ("webcam", "window_capture"):
             main_window.video_processor.ui_state_is_dirty = True
         else:
             main_window.video_processor.stop_processing()
@@ -326,7 +326,7 @@ def find_target_faces(main_window: "MainWindow", clear_removed_faces: bool = Fal
                 ret, frame = misc_helpers.read_frame(
                     media_capture, video_processor.media_rotation
                 )
-        elif video_processor.file_type == "webcam" and media_capture:
+        elif video_processor.file_type in ("webcam", "window_capture") and media_capture:
             # --- WEBCAM GUARD & THREAD SAFETY ---
             if video_processor.processing:
                 # Do NOT call read_frame on cv2.VideoCapture while the Feeder Thread is running!
@@ -599,7 +599,7 @@ def find_target_faces(main_window: "MainWindow", clear_removed_faces: bool = Fal
 
     # --- WEBCAM GUARD ---
     if main_window.video_processor.processing:
-        if main_window.video_processor.file_type == "webcam":
+        if main_window.video_processor.file_type in ("webcam", "window_capture"):
             main_window.video_processor.ui_state_is_dirty = True
         else:
             main_window.video_processor.stop_processing()

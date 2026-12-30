@@ -1427,11 +1427,11 @@ class VideoProcessor(QObject):
             suppress_raw_preview: If True, skips displaying the unprocessed raw frame
                                   while waiting for the AI worker. Prevents UI flashing.
         """
-        # --- WEBCAM LIVE GUARD ---
-        # If the webcam is actively streaming, do NOT stop the feed.
+        # --- LIVE SOURCE GUARD ---
+        # If a webcam/window capture is actively streaming, do NOT stop the feed.
         # Simply mark the UI state as dirty so the background pipeline picks up
         # the new parameters (Swap/Edit) on the very next live frame.
-        if self.file_type == "webcam" and self.processing:
+        if self.file_type in ("webcam", "window_capture") and self.processing:
             self.ui_state_is_dirty = True
             if fit_on_complete:
                 from app.ui.widgets.actions import layout_actions
@@ -1463,7 +1463,10 @@ class VideoProcessor(QObject):
         # Set frame number for processing
         if self.file_type == "video":
             self.current_frame_number = self.main_window.videoSeekSlider.value()
-        elif self.file_type == "image" or self.file_type == "webcam":
+        elif self.file_type == "image" or self.file_type in (
+            "webcam",
+            "window_capture",
+        ):
             self.current_frame_number = 0
 
         self.next_frame_to_display = self.current_frame_number
@@ -1559,7 +1562,7 @@ class VideoProcessor(QObject):
             else:
                 print("[ERROR] Unable to read image file for processing.")
 
-        elif self.file_type == "webcam" and self.media_capture:
+        elif self.file_type in ("webcam", "window_capture") and self.media_capture:
             ret, frame_bgr = misc_helpers.read_frame(
                 self.media_capture, 0, preview_target_height=None
             )
@@ -2122,6 +2125,31 @@ class VideoProcessor(QObject):
                     self.media_capture = None
             except Exception as e:
                 print(f"[WARN] Error re-opening webcam capture: {e}")
+                self.media_capture = None
+        elif self.file_type == "window_capture":
+            # For a window capture, re-opening prepares it for the next 'Play'
+            # click; the source itself is (re)created by process_webcam().
+            try:
+                from app.helpers.window_capture import WindowCaptureSource
+
+                selected_btn = getattr(
+                    self.main_window, "selected_video_button", None
+                )
+                hwnd = (
+                    int(getattr(selected_btn, "window_hwnd", 0) or 0)
+                    if selected_btn is not None
+                    else 0
+                )
+                self.media_capture = WindowCaptureSource(hwnd)
+                ret, frame = self.media_capture.read()
+                if ret and frame is not None:
+                    print("[INFO] Window capture re-opened after stop.")
+                else:
+                    print("[WARN] Failed to re-open window capture after stop.")
+                    misc_helpers.release_capture(self.media_capture)
+                    self.media_capture = None
+            except Exception as e:
+                print(f"[WARN] Error re-opening window capture: {e}")
                 self.media_capture = None
 
         # 9. Final cleanup and UI reset
@@ -5394,13 +5422,67 @@ class VideoProcessor(QObject):
 
     # --- Webcam Methods ---
 
+    def _prepare_window_capture_source(self):
+        """Create (or reuse) the WindowCaptureSource for a window-capture card.
+
+        Leaves self.media_capture set on success, or None on failure.
+        """
+        from app.helpers.window_capture import WindowCaptureSource, normalize_capture_mode
+
+        selected_btn = getattr(self.main_window, "selected_video_button", None)
+        want_hwnd = (
+            int(getattr(selected_btn, "window_hwnd", 0) or 0)
+            if selected_btn is not None
+            else 0
+        )
+        existing = self.media_capture
+        existing_hwnd = int(getattr(existing, "hwnd", -1) or -1) if existing else -1
+
+        if existing is not None and want_hwnd >= 0 and existing_hwnd == want_hwnd:
+            # Same window as the one already streaming: keep the handle.
+            print(
+                f"[INFO] Reusing existing window capture source (hwnd={want_hwnd})."
+            )
+            return
+
+        if existing is not None:
+            misc_helpers.release_capture(existing)
+            self.media_capture = None
+
+        print(f"[INFO] Init Window Capture: hwnd={want_hwnd}")
+        capture_mode = "auto"
+        try:
+            capture_mode = normalize_capture_mode(
+                self.main_window.control.get("WindowCaptureModeSelection", "Auto")
+            )
+        except Exception:
+            pass
+        print(f"[INFO] Window capture mode: {capture_mode}")
+        try:
+            source = WindowCaptureSource(want_hwnd, mode=capture_mode)
+        except Exception as e:
+            print(f"[ERROR] Failed to init window capture (hwnd={want_hwnd}): {e}")
+            self.media_capture = None
+            return
+
+        ret, frame = source.read()
+        if not ret or frame is None:
+            print(f"[ERROR] Failed to read first frame (hwnd={want_hwnd}).")
+            misc_helpers.release_capture(source)
+            self.media_capture = None
+            return
+
+        self.media_capture = source
+
     def process_webcam(self):
-        """Starts the webcam stream using the unified metronome and User Settings."""
+        """Starts the webcam/window-capture stream using the unified metronome."""
         if self.processing:
             print("[WARN] Processing already active, cannot start webcam.")
             return
-        if self.file_type != "webcam":
-            print("[WARN] Process_webcam: Only applicable for webcam input.")
+        if self.file_type not in ("webcam", "window_capture"):
+            print(
+                "[WARN] Process_webcam: Only applicable for webcam/window capture input."
+            )
             return
 
         cancel_sf = getattr(self, "_cancel_single_frame_preview_state", None)
@@ -5415,103 +5497,120 @@ class VideoProcessor(QObject):
         self.last_processing_error = None
         backend_name = "Default"
 
-        # 1. Retrieve User Settings from the UI Control Dictionary
-        try:
-            # Device Index
-            webcam_index = int(self.main_window.control.get("WebcamDeviceSelection", 0))
-
-            # Resolution (String like "1920x1080")
-            res_str = self.main_window.control.get("WebcamMaxResSelection", "1280x720")
-            target_width, target_height = map(int, res_str.split("x"))
-
-            # Backend (String like "DirectShow") -> Mapped to cv2 Constant
-            backend_name = self.main_window.control.get(
-                "WebcamBackendSelection", "Default"
-            )
-            backend_id = CAMERA_BACKENDS.get(backend_name, cv2.CAP_ANY)
-
-            # FPS (String like "30")
-            target_fps = int(self.main_window.control.get("WebCamMaxFPSSelection", 30))
-
-        except Exception as e:
-            print(
-                f"[ERROR] Error parsing webcam settings: {e}. Falling back to defaults."
-            )
-            webcam_index = 0
-            target_width, target_height = 1280, 720
-            backend_id = cv2.CAP_ANY
-            target_fps = 30
-
-        print(
-            f"[INFO] Init Webcam: Device={webcam_index}, Backend={backend_name}, Target={target_width}x{target_height} @ {target_fps}fps"
-        )
-
-        # 2. Initialize VideoCapture with the selected Backend (Prevent Race Condition)
-        reinitialize_needed = True
-
-        # Determine if we can safely reuse the existing capture
-        if self.media_capture and self.media_capture.isOpened():
-            selected_btn = getattr(self.main_window, "selected_video_button", None)
-            from app.ui.widgets import widget_components
-
-            if isinstance(
-                selected_btn, widget_components.TargetMediaCardButton
-            ) and getattr(selected_btn, "is_webcam", False):
-                if (
-                    selected_btn.webcam_index == webcam_index
-                    and selected_btn.webcam_backend == backend_id
-                ):
-                    reinitialize_needed = False
-                    print(
-                        "[INFO] Reusing existing webcam capture to prevent hardware lock issues."
-                    )
-
-        if reinitialize_needed:
-            if self.media_capture:
-                misc_helpers.release_capture(self.media_capture)
-                self.media_capture = None
-                # CRITICAL: Wait for OS driver hardware lock to fully release
-                time.sleep(0.5)
-
+        if self.file_type == "window_capture":
+            # A window capture needs no device/resolution settings: the source
+            # is created (or reused) straight from the selected card's hwnd.
+            self._prepare_window_capture_source()
+            if self.media_capture is None:
+                print("[ERROR] Unable to open window capture source.")
+                video_control_actions.reset_media_buttons(self.main_window)
+                return
             try:
-                self.media_capture = cv2.VideoCapture(webcam_index, backend_id)
-            except Exception as e:
-                print(f"[ERROR] Failed to init webcam with backend {backend_name}: {e}")
-                self.media_capture = cv2.VideoCapture(webcam_index)
+                cap_fps = float(self.media_capture.get(5))
+            except Exception:
+                cap_fps = 30.0
+            if cap_fps <= 0:
+                cap_fps = 30.0
+            self.fps = cap_fps
+            print("[INFO] Starting window capture processing setup...")
+        else:
+            # 1. Retrieve User Settings from the UI Control Dictionary
+            try:
+                # Device Index
+                webcam_index = int(self.main_window.control.get("WebcamDeviceSelection", 0))
 
-        if not (self.media_capture and self.media_capture.isOpened()):
-            print("[ERROR] Unable to open webcam source.")
-            video_control_actions.reset_media_buttons(self.main_window)
-            return
+                # Resolution (String like "1920x1080")
+                res_str = self.main_window.control.get("WebcamMaxResSelection", "1280x720")
+                target_width, target_height = map(int, res_str.split("x"))
 
-        # 3. Apply Configuration
-        try:
-            # Force MJPG to allow high framerate at high res (saves USB bandwidth)
-            fourcc = cv2.VideoWriter_fourcc(*"MJPG")
-            self.media_capture.set(cv2.CAP_PROP_FOURCC, fourcc)
-        except Exception:
-            pass
-
-        self.media_capture.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
-        self.media_capture.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
-        self.media_capture.set(cv2.CAP_PROP_FPS, target_fps)
-
-        # 4. Verify actual resolution obtained
-        actual_w = self.media_capture.get(cv2.CAP_PROP_FRAME_WIDTH)
-        actual_h = self.media_capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        print(
-            f"[INFO] Webcam initialized at: {int(actual_w)}x{int(actual_h)} (Requested: {target_width}x{target_height})"
-        )
-
-        # Warn if the camera refused the resolution
-        if int(actual_w) != target_width or int(actual_h) != target_height:
-            print(
-                f"[WARN] Camera did not accept requested resolution. Using {int(actual_w)}x{int(actual_h)}."
-            )
-            if int(actual_w) == 640 and backend_name != "DirectShow":
-                print(
-                    "[TIP] Try changing 'Webcam Backend' to 'DirectShow' in Settings to unlock HD."
+                # Backend (String like "DirectShow") -> Mapped to cv2 Constant
+                backend_name = self.main_window.control.get(
+                    "WebcamBackendSelection", "Default"
                 )
+                backend_id = CAMERA_BACKENDS.get(backend_name, cv2.CAP_ANY)
+
+                # FPS (String like "30")
+                target_fps = int(self.main_window.control.get("WebCamMaxFPSSelection", 30))
+
+            except Exception as e:
+                print(
+                    f"[ERROR] Error parsing webcam settings: {e}. Falling back to defaults."
+                )
+                webcam_index = 0
+                target_width, target_height = 1280, 720
+                backend_id = cv2.CAP_ANY
+                target_fps = 30
+
+            print(
+                f"[INFO] Init Webcam: Device={webcam_index}, Backend={backend_name}, Target={target_width}x{target_height} @ {target_fps}fps"
+            )
+
+            # 2. Initialize VideoCapture with the selected Backend (Prevent Race Condition)
+            reinitialize_needed = True
+
+            # Determine if we can safely reuse the existing capture
+            if self.media_capture and self.media_capture.isOpened():
+                selected_btn = getattr(self.main_window, "selected_video_button", None)
+                from app.ui.widgets import widget_components
+
+                if isinstance(
+                    selected_btn, widget_components.TargetMediaCardButton
+                ) and getattr(selected_btn, "is_webcam", False):
+                    if (
+                        selected_btn.webcam_index == webcam_index
+                        and selected_btn.webcam_backend == backend_id
+                    ):
+                        reinitialize_needed = False
+                        print(
+                            "[INFO] Reusing existing webcam capture to prevent hardware lock issues."
+                        )
+
+            if reinitialize_needed:
+                if self.media_capture:
+                    misc_helpers.release_capture(self.media_capture)
+                    self.media_capture = None
+                    # CRITICAL: Wait for OS driver hardware lock to fully release
+                    time.sleep(0.5)
+
+                try:
+                    self.media_capture = cv2.VideoCapture(webcam_index, backend_id)
+                except Exception as e:
+                    print(f"[ERROR] Failed to init webcam with backend {backend_name}: {e}")
+                    self.media_capture = cv2.VideoCapture(webcam_index)
+
+            if not (self.media_capture and self.media_capture.isOpened()):
+                print("[ERROR] Unable to open webcam source.")
+                video_control_actions.reset_media_buttons(self.main_window)
+                return
+
+            # 3. Apply Configuration
+            try:
+                # Force MJPG to allow high framerate at high res (saves USB bandwidth)
+                fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+                self.media_capture.set(cv2.CAP_PROP_FOURCC, fourcc)
+            except Exception:
+                pass
+
+            self.media_capture.set(cv2.CAP_PROP_FRAME_WIDTH, target_width)
+            self.media_capture.set(cv2.CAP_PROP_FRAME_HEIGHT, target_height)
+            self.media_capture.set(cv2.CAP_PROP_FPS, target_fps)
+
+            # 4. Verify actual resolution obtained
+            actual_w = self.media_capture.get(cv2.CAP_PROP_FRAME_WIDTH)
+            actual_h = self.media_capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
+            print(
+                f"[INFO] Webcam initialized at: {int(actual_w)}x{int(actual_h)} (Requested: {target_width}x{target_height})"
+            )
+
+            # Warn if the camera refused the resolution
+            if int(actual_w) != target_width or int(actual_h) != target_height:
+                print(
+                    f"[WARN] Camera did not accept requested resolution. Using {int(actual_w)}x{int(actual_h)}."
+                )
+                if int(actual_w) == 640 and backend_name != "DirectShow":
+                    print(
+                        "[TIP] Try changing 'Webcam Backend' to 'DirectShow' in Settings to unlock HD."
+                    )
 
         print("[INFO] Starting webcam processing setup...")
 

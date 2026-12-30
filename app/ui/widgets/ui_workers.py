@@ -83,6 +83,7 @@ class TargetMediaLoaderWorker(qtc.QThread):
         sort_files_list_by_name=True,
         metadata_enabled=None,
         webcam_mode=False,
+        window_capture_mode=False,
         folders_list: Optional[List[str]] = None,
         folder_keys: Optional[List[str]] = None,
         virtual_folder_key: Optional[str] = None,
@@ -109,6 +110,7 @@ class TargetMediaLoaderWorker(qtc.QThread):
         self.metadata_enabled = bool(metadata_enabled)
 
         self.webcam_mode = webcam_mode
+        self.window_capture_mode = window_capture_mode
         self._running = True  # Flag to control the running state
         self.control_snapshot = (
             main_window.control.copy() if getattr(main_window, "control", None) else {}
@@ -141,6 +143,8 @@ class TargetMediaLoaderWorker(qtc.QThread):
                 self._load_folders_and_files(folders_to_load, self.files_list)
             if self._running and self.webcam_mode:
                 self.load_webcams()
+            if self._running and self.window_capture_mode:
+                self.load_window_captures()
         except Exception as exc:
             print(f"[ERROR] Error in TargetMediaLoaderWorker: {exc}")
             traceback.print_exc()
@@ -439,6 +443,63 @@ class TargetMediaLoaderWorker(qtc.QThread):
                     # Emit the signal to update GUI
                     self.webcam_thumbnail_ready.emit(
                         f"Webcam {i}", q_image, "webcam", media_id, i, camera_backend
+                    )
+            except Exception:
+                traceback.print_exc()
+
+        if self._running:
+            self.placeholder_update.emit(self.main_window.targetVideosList, False)
+
+    def load_window_captures(self):
+        """Enumerate open top-level windows and add each as a live capture source."""
+        import cv2
+
+        from app.helpers.window_capture import WindowCaptureSource, list_capture_windows
+
+        self.placeholder_update.emit(self.main_window.targetVideosList, True)
+        try:
+            windows = list_capture_windows()
+        except Exception:
+            traceback.print_exc()
+            windows = []
+
+        for window in windows:
+            if not self._running:
+                break
+            try:
+                source = WindowCaptureSource(window["hwnd"])
+                ret, frame = source.read()
+                source.release()
+                if not ret or frame is None:
+                    continue
+                # Scale down for the thumbnail only; the live source stays native
+                thumb_max_w = misc_helpers.DEFAULT_THUMB_MAX_WIDTH
+                thumb_max_h = misc_helpers.DEFAULT_THUMB_MAX_HEIGHT
+                if frame.shape[1] > thumb_max_w or frame.shape[0] > thumb_max_h:
+                    frame = cv2.resize(
+                        frame,
+                        (thumb_max_w, thumb_max_h),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                q_image = common_widget_actions.extract_frame_as_image(
+                    self.main_window,
+                    media_file_path=window["title"],
+                    file_type="window_capture",
+                    window_hwnd=window["hwnd"],
+                    frame=frame,
+                    cache_thumbnail=False,
+                )
+                media_id = str(uuid.uuid1().int)
+
+                if q_image and self._running:
+                    # Reuse the webcam signal: (name, image, file_type, media_id, hwnd, 0)
+                    self.webcam_thumbnail_ready.emit(
+                        window["title"],
+                        q_image,
+                        "window_capture",
+                        media_id,
+                        int(window["hwnd"]),
+                        0,
                     )
             except Exception:
                 traceback.print_exc()

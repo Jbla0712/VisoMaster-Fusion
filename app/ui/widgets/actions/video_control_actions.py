@@ -1016,6 +1016,7 @@ def _replay_pending_target_media_refresh(main_window: "MainWindow") -> None:
     from app.ui.widgets.actions import list_view_actions
 
     list_view_actions.load_target_webcams(main_window)
+    list_view_actions.load_target_window_captures(main_window)
 
 
 def _get_ui_object_enabled_state(widget) -> bool:
@@ -2044,7 +2045,7 @@ def play_video(main_window: "MainWindow", checked: bool):
     When *checked* is False: stops any active processing and resets button states.
     """
     video_processor = main_window.video_processor
-    if checked and video_processor.file_type == "webcam":
+    if checked and video_processor.file_type in ("webcam", "window_capture"):
         if video_processor.processing:
             print(
                 "[WARN] Webcam already streaming. Stopping the stream before restarting."
@@ -2219,11 +2220,11 @@ def record_video(main_window: "MainWindow", checked: bool):
         main_window.buttonMediaRecord.blockSignals(True)
         main_window.buttonMediaRecord.setChecked(False)
         main_window.buttonMediaRecord.blockSignals(False)
-        if video_processor.file_type == "webcam":
+        if video_processor.file_type in ("webcam", "window_capture"):
             common_widget_actions.create_and_show_messagebox(
                 main_window,
                 "Recording Not Supported",
-                "Recording webcam stream is not supported yet.",
+                "Recording a live stream (webcam / window capture) is not supported yet.",
                 main_window,
             )
         return

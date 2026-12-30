@@ -320,7 +320,7 @@ class MediaPipeline(QObject):
             return
 
         # Intercept wrongly arriving frames from the webcam feed
-        if self.vp.file_type == "webcam":
+        if self.vp.file_type in ("webcam", "window_capture"):
             self.store_webcam_frame_to_display(frame)
             return
 
@@ -531,7 +531,7 @@ class MediaPipeline(QObject):
                     self._capped_markers[output_frame] = source_frame
             self._capped_marker_frames = list(self._capped_markers)
 
-        if self.vp.file_type == "webcam":
+        if self.vp.file_type in ("webcam", "window_capture"):
             # Single stage for real-time webcam (I/O bound to sensor framerate)
             self.feeder_thread = threading.Thread(target=self._feed_webcam, daemon=True)
             self.feeder_thread.start()
@@ -3197,7 +3197,7 @@ class MediaPipeline(QObject):
         frame = None
         frame_number_to_display = 0
 
-        if self.vp.file_type == "webcam":
+        if self.vp.file_type in ("webcam", "window_capture"):
             if self.webcam_frames_to_display.empty():
                 return
             frame = self.webcam_frames_to_display.get()
@@ -3319,7 +3319,7 @@ class MediaPipeline(QObject):
         if hasattr(self, "absolute_frames_processed"):
             self.absolute_frames_processed += 1
 
-        if self.vp.file_type != "webcam":
+        if self.vp.file_type not in ("webcam", "window_capture"):
             self.heartbeat_frame_counter += 1
             if self.heartbeat_frame_counter >= 500:
                 self.heartbeat_frame_counter = 0
@@ -3373,7 +3373,7 @@ class MediaPipeline(QObject):
                         self.vp.fatal_processing_error_signal.emit(err_msg)
                     return
 
-        if self.vp.file_type != "webcam":
+        if self.vp.file_type not in ("webcam", "window_capture"):
             use_preceding_marker = bool(
                 getattr(self, "_pending_preceding_marker_sync", False)
             )
@@ -3507,7 +3507,7 @@ class MediaPipeline(QObject):
         self.main_window.models_processor.check_deferred_unloads(
             frame_number_to_display
         )
-        if self.vp.file_type != "webcam":
+        if self.vp.file_type not in ("webcam", "window_capture"):
             jump_occurred = False
             next_f = None
             with self.state_lock:

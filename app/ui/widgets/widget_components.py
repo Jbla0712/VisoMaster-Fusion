@@ -449,6 +449,7 @@ class TargetMediaCardButton(CardButton):
         is_webcam=False,
         webcam_index=-1,
         webcam_backend=-1,
+        window_hwnd=0,
         *args,
         **kwargs,
     ):
@@ -461,6 +462,8 @@ class TargetMediaCardButton(CardButton):
         self.is_webcam = is_webcam
         self.webcam_index = webcam_index
         self.webcam_backend = webcam_backend
+        self.is_window_capture = file_type == "window_capture"
+        self.window_hwnd = int(window_hwnd) if self.is_window_capture else 0
         self.media_capture: cv2.VideoCapture | bool = False
         self._thumbnail_pixmap = QtGui.QPixmap()
         self.setCheckable(True)
@@ -844,6 +847,49 @@ class TargetMediaCardButton(CardButton):
             main_window.video_processor.fps = media_capture.get(cv2.CAP_PROP_FPS)
             main_window.video_processor.max_frame_number = max_frames_number
 
+        elif self.file_type == "window_capture":
+            # A live screen-captured window: no FOURCC/resolution setup needed
+            from app.helpers.window_capture import (
+                WindowCaptureSource,
+                normalize_capture_mode,
+            )
+
+            capture_mode = "auto"
+            try:
+                capture_mode = normalize_capture_mode(
+                    main_window.control.get("WindowCaptureModeSelection", "Auto")
+                )
+            except Exception:
+                pass
+            media_capture = WindowCaptureSource(self.window_hwnd, mode=capture_mode)
+            ret, frame = media_capture.read()
+            if not ret or frame is None:
+                print(
+                    f"[ERROR] Error reading initial frame from window capture "
+                    f"(hwnd={self.window_hwnd})"
+                )
+                misc_helpers.release_capture(media_capture)
+                main_window.video_processor.media_path = None
+                main_window.video_processor.file_type = None
+                main_window.video_processor.media_capture = None
+                main_window.selected_video_button = None
+                main_window.scene.clear()
+                card_actions.clear_target_faces(main_window, refresh_frame=False)
+                prev_blocked = self.blockSignals(True)
+                try:
+                    self.setChecked(False)
+                finally:
+                    self.blockSignals(prev_blocked)
+                return
+            max_frames_number = 999999
+            main_window.video_processor.media_capture = media_capture
+            self.media_capture = media_capture
+            try:
+                main_window.video_processor.fps = float(media_capture.get(5))
+            except Exception:
+                main_window.video_processor.fps = 30.0
+            main_window.video_processor.max_frame_number = max_frames_number
+
         if frame is not None:
             main_window.scene.clear()
             if self.file_type == "video":
@@ -876,7 +922,8 @@ class TargetMediaCardButton(CardButton):
 
         # Toggle UI elements visibility based on file type
         self._toggle_timeline_visibility(
-            main_window, self.file_type in ["video", "webcam"]
+            main_window,
+            self.file_type in ["video", "webcam", "window_capture"],
         )
 
         # Append the selected video button to the list
@@ -934,9 +981,10 @@ class TargetMediaCardButton(CardButton):
             # Re-initialize virtualcam to reset its dimensions with that of the new video
             main_window.video_processor.enable_virtualcam()
 
-        # --- AUTO-START WEBCAM FEED ---
-        # A webcam is a live sensor, so it should stream immediately without waiting for "Play".
-        if self.file_type == "webcam":
+        # --- AUTO-START LIVE FEED ---
+        # A webcam or window capture is a live source, so it should stream
+        # immediately without waiting for "Play".
+        if self.file_type in ("webcam", "window_capture"):
             main_window.buttonMediaPlay.blockSignals(True)
             main_window.buttonMediaPlay.setChecked(True)
             main_window.buttonMediaPlay.blockSignals(False)
@@ -1222,6 +1270,7 @@ class TargetMediaCardButton(CardButton):
             )
             has_files = any(
                 not getattr(b, "is_webcam", False)
+                and not getattr(b, "is_window_capture", False)
                 and getattr(b, "media_path", None)
                 and os.path.exists(b.media_path)
                 for b in (self.main_window.target_videos or {}).values()
@@ -2782,10 +2831,11 @@ class TargetFaceCardButton(CardButton):
             faces_to_remove = [self]
 
         if main_window.video_processor.processing:
-            # --- WEBCAM GUARD ---
-            # Do not kill the live hardware sensor. Just flag the UI state as dirty
-            # so the background threads adapt to the removed face seamlessly.
-            if main_window.video_processor.file_type == "webcam":
+            # --- LIVE SOURCE GUARD ---
+            # Do not kill the live hardware sensor or window capture. Just flag
+            # the UI state as dirty so the background threads adapt to the
+            # removed face seamlessly.
+            if main_window.video_processor.file_type in ("webcam", "window_capture"):
                 main_window.video_processor.ui_state_is_dirty = True
             else:
                 main_window.video_processor.stop_processing()

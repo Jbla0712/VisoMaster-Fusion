@@ -1000,6 +1000,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.targetVideosFilterImagesCheckBox,
             self.targetVideosFilterVideosCheckBox,
             self.targetVideosFilterWebcamsCheckBox,
+            self.targetVideosFilterWindowCapturesCheckBox,
             self.targetVideosWidthSlider,
             self.targetVideosWidthSpinBox,
             self.targetVideosHeightSlider,
@@ -1185,9 +1186,14 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.targetVideosFilterImagesCheckBox,
             self.targetVideosFilterVideosCheckBox,
             self.targetVideosFilterWebcamsCheckBox,
+            self.targetVideosFilterWindowCapturesCheckBox,
         ):
             cb.setParent(type_filter_widget)
             type_filter_layout.addWidget(cb)
+        # Compact label for the narrow flow toolbar; the legacy filter menu
+        # and workspace persistence keep using the full "Window Capture" text.
+        self.targetVideosFilterWindowCapturesCheckBox.setText("Windows")
+        self.targetVideosFilterWindowCapturesCheckBox.setToolTip("Window Capture")
         filter_layout.addWidget(type_filter_widget)
 
         dims_grid = QtWidgets.QGridLayout()
@@ -1654,10 +1660,14 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.targetVideosFilterImagesCheckBox,
             self.targetVideosFilterVideosCheckBox,
             self.targetVideosFilterWebcamsCheckBox,
+            self.targetVideosFilterWindowCapturesCheckBox,
         ):
             checkbox.toggled.connect(partial(filter_actions.filter_target_videos, self))
         self.targetVideosFilterWebcamsCheckBox.toggled.connect(
             partial(list_view_actions.load_target_webcams, self)
+        )
+        self.targetVideosFilterWindowCapturesCheckBox.toggled.connect(
+            partial(list_view_actions.load_target_window_captures, self)
         )
 
         # Minimum dimension filters: keep each slider and its spin box in step

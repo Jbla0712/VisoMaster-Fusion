@@ -68,6 +68,8 @@ def _build_target_media_card_and_item(
     is_webcam: bool = False,
     webcam_index: int = -1,
     webcam_backend: int = -1,
+    is_window_capture: bool = False,
+    window_hwnd: int = 0,
     folder_key: str | None = None,
     buttons_list: dict | None = None,
 ) -> "sortable_widgets.SortableListWidgetItem | None":
@@ -85,7 +87,7 @@ def _build_target_media_card_and_item(
         return None
 
     if folder_key is None:
-        if is_webcam:
+        if is_webcam or is_window_capture:
             folder_key = ""
         elif media_path:
             folder_key = os.path.normpath(os.path.dirname(os.path.abspath(media_path)))
@@ -94,7 +96,7 @@ def _build_target_media_card_and_item(
 
     if (
         isinstance(list_widget, sortable_widgets.SortableListWidget)
-        and not is_webcam
+        and not (is_webcam or is_window_capture)
         and media_path
         and list_widget.has_media_item(folder_key, media_path)
     ):
@@ -113,6 +115,16 @@ def _build_target_media_card_and_item(
             use_item_widget=False,
             main_window=main_window,
             parent=parent_widget,
+        )
+    elif is_window_capture:
+        button = widget_components.TargetMediaCardButton(
+            media_path,
+            file_type,
+            media_id,
+            use_item_widget=False,
+            main_window=main_window,
+            parent=parent_widget,
+            window_hwnd=window_hwnd,
         )
     else:
         button = widget_components.TargetMediaCardButton(
@@ -147,7 +159,9 @@ def _build_target_media_card_and_item(
     list_item.setCardButton(button)
 
     display_text = (
-        str(media_path) if is_webcam else os.path.basename(str(media_path or ""))
+        str(media_path)
+        if (is_webcam or is_window_capture)
+        else os.path.basename(str(media_path or ""))
     )
     card_mgr = getattr(main_window, "target_media_card_manager", None)
     if card_mgr is not None:
@@ -627,6 +641,34 @@ def add_webcam_thumbnail_to_target_videos_list(
     )
 
 
+@QtCore.Slot(str, QtGui.QImage, str, str, int, int)
+def add_window_capture_thumbnail_to_target_videos_list(
+    main_window: "MainWindow",
+    window_title,
+    q_image,
+    file_type,
+    media_id,
+    window_hwnd,
+    backend,
+    *,
+    generation: int | None = None,
+):
+    if not _is_current_windowcap_worker_gen(main_window, generation):
+        return
+    add_media_thumbnail_button(
+        main_window,
+        widget_components.TargetMediaCardButton,
+        main_window.targetVideosList,
+        main_window.target_videos,
+        q_image,
+        media_path=window_title,
+        file_type="window_capture",
+        media_id=media_id,
+        is_window_capture=True,
+        window_hwnd=int(window_hwnd),
+    )
+
+
 @QtCore.Slot()
 def add_media_thumbnail_to_target_faces_list(
     main_window: "MainWindow",
@@ -696,6 +738,8 @@ def add_media_thumbnail_button(
             is_webcam=bool(kwargs.get("is_webcam", False)),
             webcam_index=int(kwargs.get("webcam_index", -1)),
             webcam_backend=int(kwargs.get("webcam_backend", -1)),
+            is_window_capture=bool(kwargs.get("is_window_capture", False)),
+            window_hwnd=int(kwargs.get("window_hwnd", 0)),
             folder_key=kwargs.get("folder_key"),
             buttons_list=buttons_list,
         )
@@ -829,8 +873,10 @@ def _apply_target_media_item_data(
     list_item.setFileType(button.file_type or "")
 
     media_path = button.media_path
-    # Webcams have no file on disk, so they only carry their file type.
-    if media_path and not button.is_webcam:
+    # Webcams and window captures have no file on disk, so they only carry their file type.
+    if media_path and not (
+        button.is_webcam or getattr(button, "is_window_capture", False)
+    ):
         list_item.setFileInfo(QtCore.QFileInfo(str(media_path)))
 
     if metadata is not None:
@@ -1071,6 +1117,27 @@ def _is_current_webcam_worker_gen(
     return int(getattr(main_window, "_webcam_loader_generation", 0)) == generation
 
 
+def _next_windowcap_worker_gen(main_window: "MainWindow") -> int:
+    gen = int(getattr(main_window, "_windowcap_loader_generation", 0)) + 1
+    main_window._windowcap_loader_generation = gen
+    return gen
+
+
+def _is_current_windowcap_worker_gen(
+    main_window: "MainWindow", generation: int | None
+) -> bool:
+    if generation is None:
+        return True
+    return int(getattr(main_window, "_windowcap_loader_generation", 0)) == generation
+
+
+def _is_live_source_button(button) -> bool:
+    """True for webcam and window-capture cards (no file on disk, live stream)."""
+    return bool(getattr(button, "is_webcam", False)) or bool(
+        getattr(button, "is_window_capture", False)
+    )
+
+
 def _on_target_placeholder_update(
     main_window: "MainWindow",
     list_widget,
@@ -1105,6 +1172,14 @@ def _on_webcam_worker_finished(
     main_window: "MainWindow", *, generation: int | None = None
 ) -> None:
     if not _is_current_webcam_worker_gen(main_window, generation):
+        return
+    _finalize_target_media_loading(main_window)
+
+
+def _on_windowcap_worker_finished(
+    main_window: "MainWindow", *, generation: int | None = None
+) -> None:
+    if not _is_current_windowcap_worker_gen(main_window, generation):
         return
     _finalize_target_media_loading(main_window)
 
@@ -1260,6 +1335,11 @@ def clear_stop_loading_target_media(main_window: "MainWindow", clear_list: bool 
     if webcam_worker is not None:
         main_window._webcam_loader_worker = None
         _retire_loader_worker(main_window, webcam_worker)
+
+    windowcap_worker = getattr(main_window, "_windowcap_loader_worker", None)
+    if windowcap_worker is not None:
+        main_window._windowcap_loader_worker = None
+        _retire_loader_worker(main_window, windowcap_worker)
 
     if clear_list:
         t_list = getattr(main_window, "targetVideosList", None)
@@ -1700,6 +1780,7 @@ def filter_target_videos(main_window, *, generation: int | None = None):
     ):
         filter_actions.filter_target_videos(main_window)
     load_target_webcams(main_window)
+    load_target_window_captures(main_window)
 
 
 @QtCore.Slot()
@@ -1759,6 +1840,75 @@ def load_target_webcams(main_window: "MainWindow", *args, **kwargs):
             target_video,
         ) in main_window.target_videos.copy().items():  # Use a copy of the dict to prevent Dictionary changed during iteration exceptions
             if target_video.file_type == "webcam":
+                target_video.remove_target_media_from_list()
+                if target_video == main_window.selected_video_button:
+                    main_window.selected_video_button = None
+        main_window.placeholder_update_signal.emit(main_window.targetVideosList, False)
+
+
+@QtCore.Slot()
+def load_target_window_captures(main_window: "MainWindow", *args, **kwargs):
+    from app.ui.widgets.actions import video_control_actions
+
+    if video_control_actions.is_issue_scan_active(main_window):
+        video_control_actions._mark_pending_target_media_refresh(main_window)
+        return
+    if (
+        getattr(main_window, "targetVideosFilterWindowCapturesCheckBox", None)
+        and main_window.targetVideosFilterWindowCapturesCheckBox.isChecked()
+    ):
+        # Avoid duplicating window captures if they are already present in the list
+        has_existing_window_captures = any(
+            getattr(b, "is_window_capture", False)
+            or getattr(b, "file_type", "") == "window_capture"
+            for b in (getattr(main_window, "target_videos", None) or {}).values()
+        )
+        if has_existing_window_captures:
+            return
+        prev_cap_worker = getattr(main_window, "_windowcap_loader_worker", None)
+        if prev_cap_worker is not None:
+            if prev_cap_worker.isRunning():
+                return
+            prev_cap_worker.blockSignals(True)
+            main_window._windowcap_loader_worker = None
+        cap_gen = _next_windowcap_worker_gen(main_window)
+        cap_worker = ui_workers.TargetMediaLoaderWorker(
+            main_window=main_window, window_capture_mode=True
+        )
+        main_window._windowcap_loader_worker = cap_worker
+        if hasattr(cap_worker, "placeholder_update"):
+            cap_worker.placeholder_update.connect(
+                partial(
+                    _on_webcam_placeholder_update, main_window, generation=cap_gen
+                )
+            )
+        cap_worker.webcam_thumbnail_ready.connect(
+            partial(
+                add_window_capture_thumbnail_to_target_videos_list,
+                main_window,
+                generation=cap_gen,
+            )
+        )
+        done_sig = getattr(cap_worker, "load_finished", None) or getattr(
+            cap_worker, "finished", None
+        )
+        if done_sig is not None:
+            done_sig.connect(
+                partial(_on_windowcap_worker_finished, main_window, generation=cap_gen)
+            )
+        cap_worker.start()
+    else:
+        _next_windowcap_worker_gen(main_window)
+        prev_cap_worker = getattr(main_window, "_windowcap_loader_worker", None)
+        if prev_cap_worker is not None:
+            main_window._windowcap_loader_worker = None
+            _retire_loader_worker(main_window, prev_cap_worker)
+        main_window.placeholder_update_signal.emit(main_window.targetVideosList, True)
+        for (
+            _,
+            target_video,
+        ) in main_window.target_videos.copy().items():  # Use a copy of the dict to prevent Dictionary changed during iteration exceptions
+            if target_video.file_type == "window_capture":
                 target_video.remove_target_media_from_list()
                 if target_video == main_window.selected_video_button:
                     main_window.selected_video_button = None
@@ -2164,11 +2314,11 @@ def delete_all_target_media_to_trash(main_window: "MainWindow") -> bool:
     ):
         return False
 
-    # Only real files currently in the target pane (skip webcams / missing paths)
+    # Only real files currently in the target pane (skip live sources / missing paths)
     buttons = [
         b
         for b in (main_window.target_videos or {}).values()
-        if not getattr(b, "is_webcam", False)
+        if not _is_live_source_button(b)
         and getattr(b, "media_path", None)
         and os.path.exists(b.media_path)
     ]
@@ -2219,7 +2369,7 @@ def delete_all_target_media_to_trash(main_window: "MainWindow") -> bool:
                 pass
             button.media_capture = None
         path = getattr(button, "media_path", None)
-        is_webcam = getattr(button, "is_webcam", False)
+        is_webcam = _is_live_source_button(button)
         if path and not is_webcam and os.path.exists(path):
             try:
                 send2trash(path)
@@ -2299,7 +2449,7 @@ def _build_panel_context_menu(
 
         delete_action = QtGui.QAction("⚠ Delete all files to recycle bin", menu)
         has_files = any(
-            not getattr(b, "is_webcam", False)
+            not _is_live_source_button(b)
             and getattr(b, "media_path", None)
             and os.path.exists(b.media_path)
             for b in (main_window.target_videos or {}).values()
@@ -2974,7 +3124,7 @@ def _prune_missing_auto_loaded_target_media(
         for i in range(count_fn() - 1, -1, -1):
             item = item_fn(i)
             button = _resolve_list_item_button(list_widget, item)
-            if button is None or getattr(button, "is_webcam", False):
+            if button is None or _is_live_source_button(button):
                 continue
             media_path = getattr(button, "media_path", None)
             if not media_path:
@@ -3181,7 +3331,7 @@ def _remove_subfolder_target_media(main_window: "MainWindow", folder: str) -> No
         for i in range(count_fn() - 1, -1, -1):
             item = item_fn(i)
             button = _resolve_list_item_button(list_widget, item)
-            if button is None or getattr(button, "is_webcam", False):
+            if button is None or _is_live_source_button(button):
                 continue
             media_path = getattr(button, "media_path", None)
             if not media_path:
@@ -3255,7 +3405,7 @@ def _clear_auto_loaded_target_media(main_window: "MainWindow") -> None:
             pass
 
     selected = getattr(main_window, "selected_video_button", None)
-    if selected is not None and not getattr(selected, "is_webcam", False):
+    if selected is not None and not _is_live_source_button(selected):
         _reset_selected_target_video_if_removed(main_window)
 
     list_widget = getattr(main_window, "targetVideosList", None)
@@ -3277,7 +3427,7 @@ def _clear_auto_loaded_target_media(main_window: "MainWindow") -> None:
             if isinstance(item, sortable_widgets.FolderHeaderListWidgetItem):
                 continue
             button = _resolve_list_item_button(list_widget, item)
-            if button is not None and getattr(button, "is_webcam", False):
+            if button is not None and _is_live_source_button(button):
                 continue
             media_id = getattr(button, "media_id", None) if button else None
             if isinstance(
