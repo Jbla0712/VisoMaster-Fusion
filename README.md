@@ -275,6 +275,10 @@ VisoMaster-Fusion would not be possible without the incredible work of:
 - **VR180/Ref-ldm Mod**: Glat0s (https://github.com/Glat0s/VisoMaster/tree/dev-vr180)
 - **Many Optimizations**: Nyny (https://github.com/Elricfae/VisoMaster---Modded)
 
+## 🤖 AI-Assisted Changes
+
+Parts of this branch were edited with the help of an AI assistant (**Qwen 35B**), notably the LSFG button integration and the live window capture work. The code was then reviewed, launched and tested by hand before being committed.
+
 ## ⚠️ Disclaimer
 
 **VisoMaster** is a hobby project that we are making available to the community as a thank you to all of the contributors ahead of us. We've copied the disclaimer from Swap-Mukham here since it is well-written and applies 100% to this repo.
