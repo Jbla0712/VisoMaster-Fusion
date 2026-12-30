@@ -45,20 +45,24 @@ Both settings are stored in Windows settings, so they survive restarts and are n
 
 ## 🔗 Quick Links
 
-- [Download Portable Launcher](https://github.com/VisoMasterFusion/VisoMaster-Fusion/releases/latest/download/Start_Portable.bat)
 - [Quick Start Guide](./docs/quickstart.md)
 - [User Manual](./docs/user_manual.md)
 - [Join Discord](https://discord.gg/5rx4SQuDbp)
 
 ## 🚀 Quick Start
 
-Most users should use the portable launcher:
+Run it from a source checkout with your own Python environment:
 
-1. Create a new folder where you want VisoMaster Fusion to live.
-2. Download **only** `Start_Portable.bat` from latest release.
-3. Put `Start_Portable.bat` in the new folder and run it.
+```sh
+git clone https://github.com/VisoMasterFusion/VisoMaster-Fusion
+cd VisoMaster-Fusion
+uv venv --python 3.12
+.venv\Scripts\activate
+uv pip install -r requirements_cu13.txt
+python download_models.py
+```
 
-The first launch downloads the portable runtime, dependencies, FFmpeg, and model files. After setup, always start VisoMaster Fusion with `Start_Portable.bat`.
+Then start the app with `Start.bat` on Windows. Full details are in [Installation](#-installation).
 
 ## 🎛️ Feature Highlights
 
@@ -85,9 +89,8 @@ The first launch downloads the portable runtime, dependencies, FFmpeg, and model
 - Job Manager for saving workspaces, loading jobs, and running batches unattended.
 - Output controls for images, videos, multi-segment renders, audio handling, quality settings, and FFmpeg options.
 
-### 🛠️ Launcher & Maintenance
+### 🛠️ Runtime & Maintenance
 
-- Portable launcher with update, repair, dependency check, model check, model optimization, model restore, launcher self-update, and version rollback tools.
 - Providers include CUDA, TensorRT, TensorRT-Engine, and CPU, with TensorRT as the default.
 - Built-in themes include True-Dark, OLED-Black, Windows11-Dark, Dark, Dark-Blue, Light, Solarized, Dracula, Nord, Gruvbox, and Monokai.
 
@@ -100,23 +103,9 @@ The first launch downloads the portable runtime, dependencies, FFmpeg, and model
 - **Internet:** Required on first run to download dependencies and models
 - **Disk space:** 20-30 GB free space recommended
 
-The app can run on CPU, but AI processing is much slower. Most users should use the portable version unless they specifically want a manual development setup.
+The app can run on CPU, but AI processing is much slower. A Python 3.12 environment managed by yourself (conda or uv) is the supported setup.
 
 ## 📦 Installation
-
-### 🚀 Portable Version
-
-Download **only** the portable launcher from the release page:
-
-- [Download - Start_Portable.bat](https://github.com/VisoMasterFusion/VisoMaster-Fusion/releases/latest/download/Start_Portable.bat)
-
-Place it in a new folder and run it. The launcher installs everything into that folder, including Python 3.12, Git, FFmpeg, PyTorch, CUDA Toolkit , TensorRT, cuDNN, ONNX Runtime GPU, and the required model files.
-
-**You do not need any of the non-portable steps below for the portable version.**
-
-### 🧰 Non-Portable Installation
-
-Use this path only if you want to manage the Python environment yourself.
 
 **1. Clone the repository**
 
@@ -176,7 +165,7 @@ Open `Start.bat` on Windows, or activate your environment in a terminal inside t
 python main.py
 ```
 
-To update a non-portable checkout:
+To update an existing checkout:
 
 ```sh
 git pull
@@ -229,8 +218,7 @@ python -m pytest -vv                 # show each test
 ## 🩺 Troubleshooting
 
 - If you see CUDA or provider errors, update your Nvidia driver and restart the app.
-- If models are missing, run the launcher model check or `python download_models.py`.
-- If portable setup fails partway through, run `Start_Portable.bat` again from the same folder.
+- If models are missing, run `python download_models.py`.
 
 ### Recording recovery on Windows
 
@@ -250,11 +238,9 @@ Keep the source and workspace files unchanged during recording and recovery.
 Recovery metadata is stored in `temp_files/recording_recovery`. Video work files
 stay in the existing `temp_files/default` and `temp_files/segments` folders.
 
-## 💙 Support The Project
+## 🙌 Credits
 
-This project was made possible by the combined efforts of **[@argenspin](https://github.com/argenspin)** and **[@Alucard24](https://github.com/alucard24)**, with support from many other members of the Discord community. If you would like to support the continued development of **VisoMaster**, you can donate to either of us.
-
-### 🙌 Mod Credits
+This project was made possible by the combined efforts of **[@argenspin](https://github.com/argenspin)** and **[@Alucard24](https://github.com/alucard24)**, with support from many other members of the Discord community.
 
 VisoMaster-Fusion would not be possible without the incredible work of:
 
@@ -262,19 +248,6 @@ VisoMaster-Fusion would not be possible without the incredible work of:
 - **Experimental Mod**: Hans (https://github.com/asdf31jsa/VisoMaster-Experimental)
 - **VR180/Ref-ldm Mod**: Glat0s (https://github.com/Glat0s/VisoMaster/tree/dev-vr180)
 - **Many Optimizations**: Nyny (https://github.com/Elricfae/VisoMaster---Modded)
-- **Launcher**: Tenka (https://github.com/t3nka)
-
-### argenspin
-
-- [BuyMeACoffee](https://buymeacoffee.com/argenspin)
-- BTC: bc1qe8y7z0lkjsw6ssnlyzsncw0f4swjgh58j9vrqm84gw2nscgvvs5s4fts8g
-- ETH: 0x967a442FBd13617DE8d5fDC75234b2052122156B
-
-### Alucard24
-
-- [BuyMeACoffee](https://buymeacoffee.com/alucard_24)
-- [PayPal](https://www.paypal.com/donate/?business=XJX2E5ZTMZUSQ&no_recurring=0&item_name=Support+us+with+a+donation!+Your+contribution+helps+us+continue+improving+and+providing+quality+content.+Thank+you!&currency_code=EUR)
-- BTC: 15ny8vV3ChYsEuDta6VG3aKdT6Ra7duRAc
 
 ## ⚠️ Disclaimer
 
