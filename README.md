@@ -6,6 +6,8 @@ The project builds on the original VisoMaster work by **@argenspin** and **@Aluc
 
 > [!IMPORTANT]
 > **NEW — LSFG button in the video player.** One click starts Lossless Scaling and toggles its Frame Generation / scaling hotkey, so you can upscale and multiply frame rates straight from the player. See [What's New: LSFG Button](#-whats-new-lsfg-lossless-scaling-button) and the [integration guide](./docs/lossless_scaling_integration.md).
+>
+> **NEW — Live window capture.** Any open window on your desktop can become a live source in the target list, with three capture modes including an occlusion-proof one. See [Live Window Capture](#-live-window-capture) and the [capture guide](./docs/window_capture.md).
 
 ---
 
@@ -43,6 +45,30 @@ Both settings are stored in Windows settings, so they survive restarts and are n
 - Windows only.
 - Use windowed or borderless-fullscreen mode in VisoMaster Fusion: Lossless Scaling's standard capture workflow does not support exclusive fullscreen.
 
+## 🖥️ Live Window Capture
+
+Instead of a file or a webcam, you can feed VisoMaster Fusion with **any window already open** on your desktop — a game, a player, a browser, another app. It behaves like a webcam source: pick the window card, start processing, and the frames come live from that window.
+
+**How to use it**
+
+1. Open the window you want to capture.
+2. Tick the **Window Capture** filter in the target videos panel. Every visible, titled window is listed with a thumbnail — no duplication if the list already contains them.
+3. Select the window card and start processing, exactly like a webcam source.
+
+**Capture modes** — set in **Settings → Webcam and Virtualcam Settings → Window Capture Mode**:
+
+| Mode | Behaviour |
+| --- | --- |
+| **Auto** (default) | Fast screen grab while the window is unobstructed, true window capture the moment something is drawn on top. |
+| **Fast** | Always grabs the screen region. Fastest, but anything overlapping the window leaks into the frame. |
+| **Window** | Always renders the window itself (PrintWindow), independent of what covers it. Falls back to the screen region for GPU-rendered windows that come back black. |
+
+**Notes**
+
+- Windows only, and it needs no extra dependency: window enumeration and capture use the Win32 API through `ctypes`.
+- Cloaked windows (other virtual desktops), tool windows, untitled windows and windows smaller than 120×80 are skipped.
+- The source follows the window: resizing it changes the captured frame size.
+
 ## 🔗 Quick Links
 
 - [Quick Start Guide](./docs/quickstart.md)
@@ -71,7 +97,7 @@ Then start the app with `Start.bat` on Windows. Full details are in [Installatio
 - Multiple swapper models, including Inswapper128, InStyleSwapper variants, SimSwap, GhostFace, CSCS, and DeepFaceLive DFM models.
 - Multi-face workflows with source face cards, saved embeddings, similarity thresholding, and optional ByteTrack tracking.
 - Face likeness, keypoint replacement, face adjustment, expression editing, and pose/expression controls.
-- Image, video, webcam, and virtual camera workflows.
+- Image, video, webcam, live window capture, and virtual camera workflows.
 
 ### 🎨 Masks, Restoration & Enhancement
 
