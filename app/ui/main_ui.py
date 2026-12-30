@@ -47,6 +47,7 @@ from app.ui.widgets.actions import (
     job_manager_actions,
     layout_actions,
     list_view_actions,
+    lossless_scaling_actions,
     preset_actions,
     save_load_actions,
     target_videos_list_actions,
@@ -777,6 +778,20 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             data_type="control",
             section_namespace="settings",
         )
+        # Keep Lossless Scaling preferences machine-local and independent of
+        # workspace files so the executable path and hotkey survive restarts.
+        lossless_settings = QtCore.QSettings("VisoMasterFusion", "VisoMasterFusion")
+        for setting_key, default_value in (
+            ("LosslessScalingPathText", ""),
+            ("LosslessScalingHotkeyText", "F8"),
+        ):
+            saved_value = lossless_settings.value(setting_key, None)
+            if saved_value is not None:
+                saved_value = str(saved_value)
+                self.control[setting_key] = saved_value
+                setting_widget = self.parameter_widgets.get(setting_key)
+                if setting_widget is not None:
+                    setting_widget.setText(saved_value)
         layout_actions.add_widgets_to_tab_layout(
             self,
             LAYOUT_DATA=FACE_EDITOR_LAYOUT_DATA,
@@ -2785,6 +2800,23 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if scan_tools_button is not None:
             scan_tools_button.show()
             self.mediaControlsMainLayout.addWidget(scan_tools_button)
+
+        self.losslessScalingButton = QtWidgets.QPushButton(
+            "LSFG", self.mediaControlsCenterWidget
+        )
+        self.losslessScalingButton.setObjectName("losslessScalingButton")
+        self.losslessScalingButton.setCheckable(True)
+        self.losslessScalingButton.setToolTip(
+            "Launch Lossless Scaling if needed and toggle its configured Frame Generation / scaling hotkey."
+        )
+        self.losslessScalingButton.setMinimumHeight(34)
+        self.losslessScalingButton.setMaximumHeight(40)
+        self.losslessScalingButton.setMinimumWidth(58)
+        self.losslessScalingButton.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self.losslessScalingButton.toggled.connect(
+            partial(lossless_scaling_actions.toggle_lossless_scaling, self)
+        )
+        self.mediaControlsMainLayout.addWidget(self.losslessScalingButton)
 
         self._media_controls_layout_installed = True
         self._queue_media_controls_balance()

@@ -4,6 +4,9 @@ VisoMaster Fusion is a desktop application for AI-powered face swapping, enhance
 
 The project builds on the original VisoMaster work by **@argenspin** and **@Alucard24**, plus major contributions from the wider community.
 
+> [!IMPORTANT]
+> **NEW — LSFG button in the video player.** One click starts Lossless Scaling and toggles its Frame Generation / scaling hotkey, so you can upscale and multiply frame rates straight from the player. See [What's New: LSFG Button](#-whats-new-lsfg-lossless-scaling-button) and the [integration guide](./docs/lossless_scaling_integration.md).
+
 ---
 
 <img src=".github/screenshot_2.png" height="auto"/>
@@ -14,6 +17,31 @@ The project builds on the original VisoMaster work by **@argenspin** and **@Aluc
 > VisoMaster Fusion is only distributed through this repository.<br>
 > Do not download or pay for VisoMaster / VisoMaster Fusion from third-party websites.<br>
 > Sites like `visomaster.com` and `visomaster.org` are not affiliated with the maintainers.
+
+## 🆕 What's New: LSFG (Lossless Scaling) Button
+
+A new **LSFG** button sits in the video playback controls. It is a companion integration, not a replacement: VisoMaster Fusion never reimplements the LSFG engine — frame generation and scaling stay inside Lossless Scaling.
+
+**What it does**
+
+- Launches Lossless Scaling automatically if it is not already running.
+- Sends the global Scale hotkey you configured (default `F8`, also supports `Ctrl+F8`, `Shift+F8`, `Alt+F8`).
+- Brings VisoMaster back to the foreground afterwards and asks the Lossless Scaling window to minimize to tray.
+- Click again to send the same hotkey, which normally toggles scaling / frame generation off.
+
+**How to set it up**
+
+1. Install Lossless Scaling and assign its global **Scale** hotkey.
+2. Optional: enable **Minimize to tray** inside Lossless Scaling to keep it out of the taskbar.
+3. In VisoMaster Fusion, open **Settings → Video Playback Settings** and set *Lossless Scaling folder / executable* (a folder such as `C:\Lossless Scaling` works, or the full path to `LosslessScaling.exe`). Leave it empty to try automatic Steam discovery.
+4. Set *Lossless Scaling hotkey* to exactly the same shortcut as in Lossless Scaling (default `F8`).
+
+Both settings are stored in Windows settings, so they survive restarts and are not tied to a workspace.
+
+**Notes**
+
+- Windows only.
+- Use windowed or borderless-fullscreen mode in VisoMaster Fusion: Lossless Scaling's standard capture workflow does not support exclusive fullscreen.
 
 ## 🔗 Quick Links
 
@@ -49,6 +77,8 @@ The first launch downloads the portable runtime, dependencies, FFmpeg, and model
 - AutoColor, ending color transfer, texture transfer, differencing, MPEG artifact simulation, Restore Eyes, Restore Mouth, and Mouth Fit & Align.
 
 ### 🎬 Video, Jobs & Output
+
+- LSFG button in the player: launches Lossless Scaling and toggles its Frame Generation / scaling hotkey with one click.
 
 - Timeline markers for saving per-frame settings and record start/end segments.
 - Issue scanning and dropped-frame review tools for checking render-sensitive frames before output.

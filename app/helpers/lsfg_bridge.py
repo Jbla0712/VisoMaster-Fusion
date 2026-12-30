@@ -67,6 +67,8 @@ class LosslessScalingBridge:
 
         if self._explicit_executable:
             path = self._explicit_executable.expanduser().resolve()
+            if path.is_dir():
+                path = path / LOSSLESS_SCALING_EXE
             return path if path.is_file() else None
 
         # Fast paths first.
@@ -263,6 +265,9 @@ class LosslessScalingBridge:
             return None
         if self._process is not None and self._process.poll() is None:
             return executable
+        # Lossless Scaling may already have been started manually or by Steam.
+        if self._process_running():
+            return executable
         self._process = subprocess.Popen(
             [str(executable)],
             cwd=str(executable.parent),
@@ -271,6 +276,81 @@ class LosslessScalingBridge:
             stderr=subprocess.DEVNULL,
         )
         return executable
+
+    @staticmethod
+    def send_hotkey(hotkey: str) -> None:
+        """Send a configured global hotkey to the desktop on Windows.
+
+        Supports common combinations such as F8, Ctrl+F8, Shift+F8 and
+        Alt+F8. Lossless Scaling must have this same hotkey configured in its
+        own settings; this bridge only synthesizes the key press.
+        """
+        if not LosslessScalingBridge.supported_platform():
+            raise OSError("Lossless Scaling hotkeys are supported only on Windows.")
+
+        import re
+        import ctypes
+
+        parts = [
+            part.strip().upper()
+            for part in re.split(r"[+ ]+", hotkey or "")
+            if part.strip()
+        ]
+        if not parts:
+            raise ValueError(
+                "Please configure a Lossless Scaling hotkey (for example F8)."
+            )
+
+        modifiers = {
+            "CTRL": 0x11,
+            "CONTROL": 0x11,
+            "ALT": 0x12,
+            "SHIFT": 0x10,
+            "WIN": 0x5B,
+            "WINDOWS": 0x5B,
+        }
+        key_codes = {
+            "SPACE": 0x20,
+            "TAB": 0x09,
+            "ENTER": 0x0D,
+            "RETURN": 0x0D,
+            "ESC": 0x1B,
+            "ESCAPE": 0x1B,
+            "INSERT": 0x2D,
+            "DELETE": 0x2E,
+            "HOME": 0x24,
+            "END": 0x23,
+            "PAGEUP": 0x21,
+            "PAGEDOWN": 0x22,
+            "UP": 0x26,
+            "DOWN": 0x28,
+            "LEFT": 0x25,
+            "RIGHT": 0x27,
+        }
+        pressed_modifiers: list[int] = []
+        key_name = parts[-1]
+        for modifier in parts[:-1]:
+            if modifier not in modifiers:
+                raise ValueError(f"Unsupported hotkey modifier: {modifier}")
+            pressed_modifiers.append(modifiers[modifier])
+
+        if key_name in key_codes:
+            key_code = key_codes[key_name]
+        elif re.fullmatch(r"F(?:[1-9]|1[0-9]|2[0-4])", key_name):
+            key_code = 0x70 + int(key_name[1:]) - 1
+        elif len(key_name) == 1 and key_name.isalnum():
+            key_code = ord(key_name)
+        else:
+            raise ValueError(f"Unsupported hotkey key: {key_name}")
+
+        keybd_event = ctypes.windll.user32.keybd_event
+        KEYEVENTF_KEYUP = 0x0002
+        for vk in pressed_modifiers:
+            keybd_event(vk, 0, 0, 0)
+        keybd_event(key_code, 0, 0, 0)
+        keybd_event(key_code, 0, KEYEVENTF_KEYUP, 0)
+        for vk in reversed(pressed_modifiers):
+            keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
 
     def status(self) -> LSFGStatus:
         return LSFGStatus(

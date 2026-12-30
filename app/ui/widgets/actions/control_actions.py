@@ -7,7 +7,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 import qdarktheme
 
 if TYPE_CHECKING:
@@ -312,6 +312,37 @@ def change_theme(main_window: "MainWindow", new_theme):
             theme_signal.emit(str(new_theme))
         except Exception:
             pass
+
+
+def persist_lossless_scaling_setting(
+    main_window: "MainWindow", value: str, setting_key: str
+) -> None:
+    """Persist Lossless Scaling preferences independently of workspaces."""
+    settings = QtCore.QSettings("VisoMasterFusion", "VisoMasterFusion")
+    settings.setValue(setting_key, str(value))
+    settings.sync()
+
+
+def select_lossless_scaling_executable(main_window: "MainWindow") -> None:
+    """Browse for the Lossless Scaling installation folder and persist it."""
+    current_path = str(main_window.control.get("LosslessScalingPathText", "") or "")
+    selected_path = QtWidgets.QFileDialog.getExistingDirectory(
+        main_window,
+        "Select the Lossless Scaling installation folder",
+        current_path if current_path else "",
+    )
+    if not selected_path:
+        return
+
+    common_widget_actions.update_control(
+        main_window, "LosslessScalingPathText", selected_path
+    )
+    persist_lossless_scaling_setting(
+        main_window, selected_path, "LosslessScalingPathText"
+    )
+    widget = main_window.parameter_widgets.get("LosslessScalingPathText")
+    if widget is not None:
+        widget.setText(selected_path)
 
 
 def set_video_playback_fps(main_window: "MainWindow", set_video_fps=False):

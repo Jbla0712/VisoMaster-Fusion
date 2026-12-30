@@ -314,6 +314,30 @@ SETTINGS_LAYOUT_DATA: Any = {
         },
     },
     "Video Playback Settings": {
+        "LosslessScalingPathText": {
+            "level": 1,
+            "label": "Lossless Scaling folder / executable",
+            "default": "",
+            "width": 256,
+            "help": "Select the Lossless Scaling installation folder, or enter the full LosslessScaling.exe path. Leave empty for automatic Steam discovery. Enable Minimize to tray inside Lossless Scaling to keep it out of the taskbar.",
+            "exec_function": control_actions.persist_lossless_scaling_setting,
+            "exec_function_args": ["LosslessScalingPathText"],
+            "action_button": {
+                "label": "Browse",
+                "fixed_width": 64,
+                "help": "Select the Lossless Scaling installation folder",
+                "exec_function": control_actions.select_lossless_scaling_executable,
+            },
+        },
+        "LosslessScalingHotkeyText": {
+            "level": 1,
+            "label": "Lossless Scaling hotkey",
+            "default": "F8",
+            "width": 100,
+            "help": "Must match the global Scale hotkey configured inside Lossless Scaling (for example F8 or Ctrl+F8).",
+            "exec_function": control_actions.persist_lossless_scaling_setting,
+            "exec_function_args": ["LosslessScalingHotkeyText"],
+        },
         "PyNvVideoCodecDecodeToggle": {
             "level": 1,
             "label": "Hardware GPU Video Decoding",
